@@ -1,14 +1,14 @@
 # tvm-ffi-mars
 
-## 概述
+## 1. 概述
 
 **Apache TVM FFI** 是 TVM 生态的 Python/C++ FFI 与 DLPack 张量交换层：提供稳定 C ABI、C++17 API 与 Python/Rust 绑定，以及类型擦除值、引用计数对象与打包函数等核心抽象。本仓是 TVM FFI 的 **Mars HTHPCC（hpcc）源码移植版**：在上游基础上新增一等 `hpcc` 设备类型，使 FFI / DLPack 层能够表示与交换 Mars HTHPCC GPU 张量，并已在真实 Mars GPU 上完成验证。
 
 > 上游源：[apache/tvm-ffi](https://github.com/apache/tvm-ffi)（Apache-2.0）。
-> **Mars 版本**：`tvm-ffi0.1.11-hpcc3.10.2.6`——
-> 本仓发布版本标识；其余版本线信息见 tags 与 [AGENTS.md](AGENTS.md)。
+> 版本线与发布版本标识见 tags 与 [AGENTS.md](AGENTS.md)；上游 README 备份见
+> [mars/README.orig.md](mars/README.orig.md)。
 
-## 特性
+## 2. 特性
 
 **支持**：
 - 一等 `hpcc` 设备类型：`Device('hpcc')` / `DLDeviceType.kDLHPCC` 正确接入设备枚举与 DLPack 交换；
@@ -27,7 +27,27 @@
 |---|---|---|
 | `main` | 0.1.11 | 唯一版本线：一等 hpcc 设备类型 + 注入式适配 |
 
-## 编译
+**测试覆盖**（本项目仅涉及「函数 API」一类——FFI/DLPack 类型层，无算子/CLI/服务/Web）：
+
+- 函数 API：**31/36 支持，支持率 86.1%**（真机 5/5 测试文件 PASS，56 项断言全过）——
+  设备与设备类型 9/9、DLPack 张量交换 6/6、流 API 重映射 7/7、FFI 调用链 5/5、
+  与 tilelang-mars ABI 配对 4/4；不支持 5 项（有意裁剪/范围外/上游未实现，逐条含原因）。
+- 清单：[mars/reports/api-coverage.md](mars/reports/api-coverage.md)；
+  测试代码：[mars/tests/](mars/tests/)（一键 `bash mars/tests/run_all.sh`）。
+
+## 3. 提示词
+
+精简版（完整可复制提示词与约束见 [mars/PROMPT.md](mars/PROMPT.md)）：
+
+```text
+在 Mars HTHPCC 真机环境构建并验证 tvm-ffi-mars：
+git submodule update --init --recursive --depth 1 3rdparty/dlpack 3rdparty/libbacktrace
+SETUPTOOLS_SCM_PRETEND_VERSION=<version> pip wheel . --no-deps --no-build-isolation -w dist
+pip install --force-reinstall dist/apache_tvm_ffi-*.whl
+flock -w 7200 /home/test/.gpu-test.lock bash mars/tests/run_all.sh   # 预期 ALL_PASS
+```
+
+## 4. 编译
 
 前置条件：C++17 编译器 + CMake ≥ 3.18 + Ninja + cython ≥ 3.0（构建本身不需要 GPU）；子模块仅 `3rdparty/dlpack` 与 `3rdparty/libbacktrace`。
 
@@ -38,20 +58,45 @@ SETUPTOOLS_SCM_PRETEND_VERSION=<version> pip wheel . --no-deps --no-build-isolat
 
 完整构建环境、依赖与实机注意事项（含版本号派生机制）见 [AGENTS.md](AGENTS.md)。
 
-## 验证
+## 5. 验证
+
+冒烟（无需 GPU）：
 
 ```bash
 python -c "import tvm_ffi; print(tvm_ffi.Device('hpcc', 0)); print(tvm_ffi.DLDeviceType.kDLHPCC)"
+# 预期输出：hpcc:0 与 19
 ```
 
-测试条件：Mars GPU 真卡（设备查询与枚举验证已在真卡完成）；`Device('hpcc')` 正确映射 DLPack 设备枚举，逐项验证结果见 [AGENTS.md](AGENTS.md)。
+功能测试一键运行（Mars GPU 真卡，先经 GPU 锁排队）：
 
-## 运行
+```bash
+flock -w 7200 /home/test/.gpu-test.lock bash mars/tests/run_all.sh
+# 预期：TEST_01..TEST_05 各 PASS 行 + ALL_PASS
+```
+
+测试条件与逐项结果见 [AGENTS.md](AGENTS.md) 与 [mars/reports/api-coverage.md](mars/reports/api-coverage.md)。
+
+## 6. 运行（Demo）
 
 - 使用形态：安装后以 `tvm_ffi` API 使用（`Device('hpcc')` 可用于设备表示与 DLPack 张量交换）；作为 tilelang 等消费方的 FFI 底座。
 - 细节与配对关系见 [AGENTS.md](AGENTS.md)。
 
-## Release 情况
+## 7. Requirements
+
+- **硬件**：Mars GPU（设备枚举与 DLPack 交换验证为纯类型层，GPU 部分用于与
+  tilelang 配对的 kernel 执行验证）；
+- **软件门槛**：HTHPCC SDK ≥ 3.10（配对 tilelang-mars 时使用对应 SDK 构建）；
+- **关键依赖**：
+
+| 依赖 | 版本 | 说明 |
+|---|---|---|
+| [tilelang-mars](https://github.com/mzyuan-metax/tilelang-mars) | 0.1.13 | 下游配对（ABI 配对约束 `apache-tvm-ffi >= 0.1.11, < 0.1.13`） |
+| typing-extensions | ≥ 4.5 | 唯一运行时依赖（上游声明） |
+
+- 依赖文件：[mars/requirements.txt](mars/requirements.txt)；安装脚本：
+  [mars/scripts/install_deps.sh](mars/scripts/install_deps.sh)（离线感知）。
+
+## 8. Release 情况
 
 各版本以 tag 发布（源码发布，不附预编译 wheel）；见 [Releases](../../releases) 页。
 许可与引用：见 [LICENSE](LICENSE)（Apache-2.0）；若对您的研究有帮助，请引用原始工作（引用信息见上游仓库）。

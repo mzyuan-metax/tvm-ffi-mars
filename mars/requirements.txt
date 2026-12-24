@@ -1,0 +1,13 @@
+# tvm-ffi-mars dependency manifest (Python; single source of truth).
+#
+# Runtime: the package declares typing-extensions upstream (pyproject.toml);
+# no other third-party runtime dependency.
+typing-extensions>=4.5
+#
+# Test suite (mars/tests/) additions:
+#   - numpy: optional (test_04 tensor-arg case skips without it)
+#   - torch / tilelang: provided by the Mars environment venvs on the test
+#     machine (Mars GPU builds); see mars/scripts/install_deps.sh and
+#     mars/AGENTS-level docs. They are intentionally not pinned here
+#     because they are environment-level artifacts, not package deps.
+numpy==1.26.4

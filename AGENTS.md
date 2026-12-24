@@ -51,15 +51,62 @@ pip wheel . --no-deps --no-build-isolation -w dist
 
 ## 6. 验证状态（真卡已完成，HPCC SDK 3.10.2.6）
 
+### 6.1 基础验证
+
 - ✅ `tvm_ffi.Device("hpcc", 0)` → `device(type='hpcc', index=0)`。
 - ✅ `tvm_ffi.DLDeviceType.kDLHPCC` → `<DLDeviceType.kDLHPCC: 19>`。
 - ✅ `Device('hpcc')` 正确映射 `kDLHPCC=19`，验证通过。
+
+### 6.2 功能测试闭环（2026-12-24 批次，真机 5/5 文件 PASS，56 项断言全过）
+
+- 测试代码 `mars/tests/`（一键 `bash mars/tests/run_all.sh`；GPU 锁外层
+  flock，测试用 GPU1；HPCC_PATH 进程启动前 export）：
+  - test_01 设备类型 18/18：枚举值（kDLHPCC=19/kDLHPCCHost=20）、多形态构造、
+    属性/str/repr/eq/hash、类型↔名字映射、非法名 ValueError；
+  - test_02 流重映射 11/11：`TVMFFIEnvSetStream`/`TVMFFIEnvGetStream` 的
+    kDLCUDA→kDLHPCC 重映射（set/get 双向）、kDLHPCC 直接存取、
+    `use_raw_stream`/`StreamContext` 进入退出恢复、跨名字（cuda↔hpcc）可见、
+    kDLCPU 不重映射守卫、device_id 槽隔离；
+  - test_03 DLPack 交换 13/13（tileops-venv，torch）：CPU 张量交换往返、
+    Mars GPU 张量交换（torch DLPack 导出口径 kDLCUDA=2，FFI 层识别）、
+    `__dlpack__`/`_to_dlpack`/`__dlpack_device__` 往返、`use_torch_stream`
+    torch 流→hpcc 设备可见；
+  - test_04 调用链 7/7：`register_global_func`/`get_global_func`/packed 调用
+    传 Device（hpcc/hpcc_host）与 Tensor（from_dlpack 路径）、错误传播、
+    `remove_global_func`/metadata；
+  - test_05 tilelang ABI 配对 7/7（tileops-venv）：`execution_backend="tvm_ffi"`
+    hpcc kernel 真卡执行对拍——add/mul 精确（rtol 1e-5）、f32 matmul TF32 级
+    （vs fp64 参考，rtol 1e-2/atol 1e-1，hpcc 后端无 SIMT f32 回退属已知口径）；
+    tilelang kernel 直接接受 `tvm_ffi.Tensor`（from_dlpack）入参。
+- 覆盖率清单：`mars/reports/api-coverage.md`（函数 API 31/36，支持率 86.1%；
+  本项目仅涉及函数 API 一类——FFI/DLPack 类型层，无算子/CLI/服务/Web）。
+- 安装物与 HEAD 对应性：wheel 从 HEAD 源码树真机构建
+  （`SETUPTOOLS_SCM_PRETEND_VERSION=0.1.11+mars3.10.2.6`，abi3，sha256 见构建日志），
+  注入的 kDLHPCC/kDLHPCCHost 见于安装物 `tvm_ffi/include/dlpack/dlpack.h`。
+- 子模块红线核验：`3rdparty/dlpack` 工作树与上游 v1.3（84d107b）一致、零本地改动
+  （构建期 CMake hook 注入属副作用，构建后 `git -C 3rdparty/dlpack checkout -- .` 复原）。
+
+### 6.3 关键取证（流重映射）
+
+- DLPack 枚举口径：`kDLCPU=1, kDLCUDA=2`（测试常量勿混淆——曾以 kDLCUDA=1 误测
+  导致假失败，反汇编 `cmp $0x2 → mov $0x13` 证实重映射代码正确）；
+- ABI 配对证据：tilelang `src/transform/tvm_ffi_binder.cc` 运行期断言显式接受
+  `expected=kDLHPCC && actual=kDLCUDA`——tilelang hpcc codegen 产出 kDLHPCC 设备
+  类型，torch 侧 kDLCUDA DLPack 张量经兼容断言进入 kernel。
 
 ## 7. 已知限制 / 边界
 
 - hpcc 设备类型为对上游 DLPack 的本地扩展（注入式，不改上游子模块），**与上游 apache/tvm-ffi 的官方设备枚举不互通**。
 - 流 API 将 `kDLCUDA` 重映射为 `kDLHPCC`（hpcc 栈无 CUDA 运行时语义）。
 - 本包为 FFI/DLPack 类型层，**不含任何计算 kernel，无量化路径**（不适用）；dtype/量化能力由使用方（tvm-ffi 消费者、tilelang 等）在其 kernel 层决定。
+- **Rust 绑定未扩展 hpcc 枚举**：`rust/tvm-ffi-sys/src/dlpack.rs` 枚举止于
+  kDLTrn=18（移植面为 C++/Python 两侧）；Rust 侧可经整数 device_type 走 C ABI
+  传递，仅名字映射缺失——如需 Rust 一等支持属后续增量。
+- **torch DLPack 导出口径为 kDLCUDA=2**（非 kDLHPCC）：torch 张量经 from_dlpack
+  进入 FFI 后设备类型为 cuda 族；kDLHPCC 用于显式设备表示与 tilelang hpcc 链路
+  （binder 兼容断言承接，见 §6.3）。
+- `Device('hpcc_host')` 名字构造不支持（与上游一致：name→type 表无 *_host 变体）；
+  经 `Device(int(kDLHPCCHost), i)` 或类型→名字方向可达。
 
 ## 8. 相关技能
 
