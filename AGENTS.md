@@ -28,7 +28,7 @@
 
 ### 4.1 前置（SDK / 工具链）
 
-- HPCC SDK 3.10.2.6（`/opt/hpcc`）+ Python 3.12 离线真卡机（2× Mars X201）。本包为 C++/Cython 扩展（abi3 wheel），**构建本身不需要 GPU**。
+- HPCC SDK 3.10.2.6（`/opt/hpcc`）+ Python 3.12 离线真卡机（Mars GPU）。本包为 C++/Cython 扩展（abi3 wheel），**构建本身不需要 GPU**。
 - 依赖：Python ≥ 3.9、C++17 编译器、CMake ≥ 3.18、Ninja、cython ≥ 3.0；子模块仅 `3rdparty/dlpack` 与 `3rdparty/libbacktrace`。
 
 ### 4.2 构建步骤
