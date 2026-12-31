@@ -1,105 +1,152 @@
+[中文版](README_CN.md)
+
 # tvm-ffi-mars
 
-## 1. 概述
+## 1. Overview
 
-**Apache TVM FFI** 是 TVM 生态的 Python/C++ FFI 与 DLPack 张量交换层：提供稳定 C ABI、C++17 API 与 Python/Rust 绑定，以及类型擦除值、引用计数对象与打包函数等核心抽象。本仓是 TVM FFI 的 **Mars HTHPCC（hpcc）源码移植版**：在上游基础上新增一等 `hpcc` 设备类型，使 FFI / DLPack 层能够表示与交换 Mars HTHPCC GPU 张量，并已在真实 Mars GPU 上完成验证。
+**Apache TVM FFI** is the Python/C++ FFI and DLPack tensor-exchange layer of the
+TVM ecosystem: a stable C ABI, a C++17 API, Python/Rust bindings, and core
+abstractions (type-erased values, reference-counted objects, packed functions).
+This repository is the **Mars HTHPCC (hpcc) source port** of TVM FFI:
 
-> 上游源：[apache/tvm-ffi](https://github.com/apache/tvm-ffi)（Apache-2.0）。
-> 版本线与发布版本标识见 tags 与 [AGENTS.md](AGENTS.md)；上游 README 备份见
-> [mars/README.orig.md](mars/README.orig.md)。
+1. Adds a first-class `hpcc` device type on top of upstream, so the FFI/DLPack
+   layer can represent and exchange Mars HTHPCC GPU tensors.
+2. Injection-style adaptation: the hpcc enum is injected into the upstream
+   dlpack submodule via a CMake configure hook (the submodule stays
+   upstream-pristine).
+3. Verified on real Mars GPU hardware.
 
-## 2. 特性
+> Upstream source: [apache/tvm-ffi](https://github.com/apache/tvm-ffi) (Apache-2.0).
+> Version line and release identifiers live in tags and [AGENTS.md](AGENTS.md);
+> upstream README backup: [mars/README.orig.md](mars/README.orig.md).
 
-**支持**：
-- 一等 `hpcc` 设备类型：`Device('hpcc')` / `DLDeviceType.kDLHPCC` 正确接入设备枚举与 DLPack 交换；
-- 注入式适配：hpcc 枚举经 CMake configure hook 注入上游 dlpack 子模块，子模块保持上游原样；
-- abi3 wheel 分发；Python / C++ 两侧名字映射与流 API 适配（`kDLCUDA`→`kDLHPCC` 重映射）；
-- 与 tilelang-mars 配对（ABI 配对版本约束见 AGENTS.md）。
+### Versions
 
-**不支持 / 已知限制**：
-- hpcc 设备类型为对上游 DLPack 的本地扩展，与上游官方设备枚举不互通；
-- 本包为 FFI/DLPack 类型层，不含任何计算 kernel、无量化路径（dtype/量化能力由使用方在其 kernel 层决定）；
-- 流 API 将 `kDLCUDA` 重映射为 `kDLHPCC`（hpcc 栈无 CUDA 运行时语义）。
-
-**分支与版本特性**：
-
-| 分支 | 版本 | 特性要点 |
+| Branch | Version | Highlights |
 |---|---|---|
-| `main` | 0.1.11 | 唯一版本线：一等 hpcc 设备类型 + 注入式适配 |
+| `main` | 0.1.11 | Only version line: first-class hpcc device type + injection-style adaptation |
 
-**测试覆盖**（本项目仅涉及「函数 API」一类——FFI/DLPack 类型层，无算子/CLI/服务/Web）：
+## 2. Features
 
-- 函数 API：**31/36 支持，支持率 86.1%**（真机 5/5 测试文件 PASS，56 项断言全过）——
-  设备与设备类型 9/9、DLPack 张量交换 6/6、流 API 重映射 7/7、FFI 调用链 5/5、
-  与 tilelang-mars ABI 配对 4/4；不支持 5 项（有意裁剪/范围外/上游未实现，逐条含原因）。
-- 清单：[mars/reports/api-coverage.md](mars/reports/api-coverage.md)；
-  测试代码：[mars/tests/](mars/tests/)（一键 `bash mars/tests/run_all.sh`）。
+**Supported**:
 
-## 3. 提示词
+1. First-class `hpcc` device type: `Device('hpcc')` / `DLDeviceType.kDLHPCC`
+   wired into device enumeration and DLPack exchange.
+2. Injection-style adaptation: the hpcc enum is injected into the upstream
+   dlpack submodule via a CMake configure hook (the submodule stays
+   upstream-pristine).
+3. abi3 wheel distribution; Python/C++ name mapping and stream API adaptation
+   (`kDLCUDA` → `kDLHPCC` remap).
+4. Pairing with tilelang-mars (ABI pairing constraint in AGENTS.md).
 
-精简版（完整可复制提示词与约束见 [mars/PROMPT.md](mars/PROMPT.md)）：
+**Not supported / known limitations**:
+
+1. The hpcc device type is a local extension of upstream DLPack; it is not
+   interoperable with the upstream official device enum.
+2. This package is the FFI/DLPack type layer only — no compute kernels, no
+   quantization paths (dtype/quantization capability is decided by consumers in
+   their kernel layer).
+3. The stream API remaps `kDLCUDA` to `kDLHPCC` (the hpcc stack has no CUDA
+   runtime semantics).
+
+## 3. Functionality
+
+1. Represent Mars GPU tensors in the FFI layer (`Device('hpcc')`,
+   `DLDeviceType.kDLHPCC`).
+2. Exchange tensors via DLPack (torch ↔ FFI, CPU + GPU).
+3. Stream API remap for the hpcc stack (set `kDLCUDA` → get `kDLHPCC`).
+4. Serve as the FFI base for consumers such as tilelang-mars.
+
+**Test coverage** (this project only involves the function-API category — the
+FFI/DLPack type layer; no operators/CLI/service/Web):
+
+| Category | Coverage | List |
+|---|---|---|
+| Function API | 31/36 = 86.1% support | [api-coverage.md](mars/reports/api-coverage.md) |
+
+> Real-card run: 5/5 test files PASS (56 assertions) — device & device type
+> 9/9, DLPack exchange 6/6, stream remap 7/7, FFI call chain 5/5, tilelang-mars
+> ABI pairing 4/4; the 5 unsupported items (intentional trim / out of scope /
+> upstream not implemented, each with reason) are listed in the report. Test
+> code: [mars/tests/](mars/tests/) (one-click `bash mars/tests/run_all.sh`).
+
+## 4. Prompt
+
+Copy the following prompt to your AI agent (full version and constraints:
+[mars/PROMPT.md](mars/PROMPT.md)):
 
 ```text
-在 Mars HTHPCC 真机环境构建并验证 tvm-ffi-mars：
+Build and verify tvm-ffi-mars on a Mars HTHPCC real-machine environment:
 git submodule update --init --recursive --depth 1 3rdparty/dlpack 3rdparty/libbacktrace
 SETUPTOOLS_SCM_PRETEND_VERSION=<version> pip wheel . --no-deps --no-build-isolation -w dist
 pip install --force-reinstall dist/apache_tvm_ffi-*.whl
-flock -w 7200 /home/test/.gpu-test.lock bash mars/tests/run_all.sh   # 预期 ALL_PASS
+flock -w 7200 /home/test/.gpu-test.lock bash mars/tests/run_all.sh   # expect ALL_PASS
 ```
 
-## 4. 编译
+## 5. Build
 
-前置条件：C++17 编译器 + CMake ≥ 3.18 + Ninja + cython ≥ 3.0（构建本身不需要 GPU）；子模块仅 `3rdparty/dlpack` 与 `3rdparty/libbacktrace`。
+Prerequisites: C++17 compiler + CMake ≥ 3.18 + Ninja + cython ≥ 3.0 (the build
+itself needs no GPU); submodules: `3rdparty/dlpack` and
+`3rdparty/libbacktrace` only.
 
 ```bash
 git submodule update --init --recursive --depth 1 3rdparty/dlpack 3rdparty/libbacktrace
 SETUPTOOLS_SCM_PRETEND_VERSION=<version> pip wheel . --no-deps --no-build-isolation -w dist
 ```
 
-完整构建环境、依赖与实机注意事项（含版本号派生机制）见 [AGENTS.md](AGENTS.md)。
+> Full build environment, dependencies, and real-machine notes (incl. version
+> derivation): [AGENTS.md](AGENTS.md).
 
-## 5. 验证
+## 6. Verify
 
-冒烟（无需 GPU）：
+Smoke test (no GPU needed):
 
 ```bash
 python -c "import tvm_ffi; print(tvm_ffi.Device('hpcc', 0)); print(tvm_ffi.DLDeviceType.kDLHPCC)"
-# 预期输出：hpcc:0 与 19
+# expected: hpcc:0 and 19
 ```
 
-功能测试一键运行（Mars GPU 真卡，先经 GPU 锁排队）：
+One-click functional test (real Mars GPU; queue via the GPU lock first):
 
 ```bash
 flock -w 7200 /home/test/.gpu-test.lock bash mars/tests/run_all.sh
-# 预期：TEST_01..TEST_05 各 PASS 行 + ALL_PASS
+# expected: PASS lines for TEST_01..TEST_05 + ALL_PASS
 ```
 
-测试条件与逐项结果见 [AGENTS.md](AGENTS.md) 与 [mars/reports/api-coverage.md](mars/reports/api-coverage.md)。
+> Test conditions and per-item results: [AGENTS.md](AGENTS.md) and
+> [mars/reports/api-coverage.md](mars/reports/api-coverage.md).
 
-## 6. 运行（Demo）
+## 7. Run (Demo)
 
-- 使用形态：安装后以 `tvm_ffi` API 使用（`Device('hpcc')` 可用于设备表示与 DLPack 张量交换）；作为 tilelang 等消费方的 FFI 底座。
-- 细节与配对关系见 [AGENTS.md](AGENTS.md)。
+1. Usage shape: after install, use the `tvm_ffi` API (`Device('hpcc')` for
+   device representation and DLPack tensor exchange).
+2. Acts as the FFI base for consumers such as tilelang.
+3. Pairing details: [AGENTS.md](AGENTS.md).
 
-## 7. Requirements
+## 8. Requirements
 
-- **硬件**：Mars GPU（设备枚举与 DLPack 交换验证为纯类型层，GPU 部分用于与
-  tilelang 配对的 kernel 执行验证）；
-- **软件门槛**：HTHPCC SDK ≥ 3.10（配对 tilelang-mars 时使用对应 SDK 构建）；
-- **关键依赖**：
+1. **Hardware**: Mars GPU (device enumeration and DLPack exchange checks are
+   pure type-layer; the GPU is used for kernel-execution checks paired with
+   tilelang).
+2. **Software floor**: HTHPCC SDK ≥ 3.10.2.6 (when paired with tilelang-mars,
+   build with the matching SDK).
+3. **Key dependencies**:
 
-| 依赖 | 版本 | 说明 |
+| Dependency | Version | Notes |
 |---|---|---|
-| [tilelang-mars](https://github.com/mzyuan-metax/tilelang-mars) | 0.1.13 | 下游配对（ABI 配对约束 `apache-tvm-ffi >= 0.1.11, < 0.1.13`） |
-| typing-extensions | ≥ 4.5 | 唯一运行时依赖（上游声明） |
+| [tilelang-mars](https://github.com/mzyuan-metax/tilelang-mars) | 0.1.13 | Downstream pairing (ABI constraint `apache-tvm-ffi >= 0.1.11, < 0.1.13`) |
+| typing-extensions | ≥ 4.5 | Only runtime dependency (upstream declared) |
 
-- 依赖文件：[mars/requirements.txt](mars/requirements.txt)；安装脚本：
-  [mars/scripts/install_deps.sh](mars/scripts/install_deps.sh)（离线感知）。
+> Dependency file: [mars/requirements.txt](mars/requirements.txt); install
+> script: [mars/scripts/install_deps.sh](mars/scripts/install_deps.sh)
+> (offline-aware).
 
-## 8. Release 情况
+## 9. Release
 
-各版本以 tag 发布（源码发布，不附预编译 wheel）；见 [Releases](../../releases) 页。
-许可与引用：见 [LICENSE](LICENSE)（Apache-2.0）；若对您的研究有帮助，请引用原始工作（引用信息见上游仓库）。
+1. Each version is released as a tag (source release; no prebuilt wheel
+   attached); see the [Releases](../../releases) page.
+2. License and citation: see [LICENSE](LICENSE) (Apache-2.0); if it helps your
+   research, please cite the original work (citation info in the upstream repo).
 
 ## Disclaimer / 免责声明
 
